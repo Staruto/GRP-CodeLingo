@@ -9,6 +9,12 @@ type AnswerFormProps = {
   action?: (previousError: string | null, data: FormData) => Promise<string>;
 };
 
+const choiceLegends = {
+  "Find the Error": "Replacement expression",
+  "Complexity Analysis": "Time complexity",
+  "Trace Variables": "Variable value at the checkpoint",
+};
+
 const inactiveAction = async () => "Grading is available in local practice mode.";
 
 export function AnswerForm({ type, options, action }: AnswerFormProps) {
@@ -16,10 +22,10 @@ export function AnswerForm({ type, options, action }: AnswerFormProps) {
 
   return (
     <form action={action ? formAction : undefined}>
-      {options ? (
+      {options && type !== "Predict Output" ? (
         <fieldset className="mt-4">
           <legend className="text-sm font-bold">
-            {type === "Complexity Analysis" ? "Time complexity" : "Replacement expression"}
+            {choiceLegends[type]}
           </legend>
           <div className="mt-2 space-y-2">
             {options.map((option) => (

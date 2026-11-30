@@ -323,6 +323,32 @@ test("complexity questions expose ordered choices and grade the submitted stable
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM submissions").get()?.count, 2);
 });
 
+test("Trace Variables keeps its key private and grades only a valid choice for the right problem type", (t) => {
+  const { db, alex } = practiceDatabase(t);
+  const slug = "CL014";
+  const type = "Trace Variables";
+  const matches = filterProblems(listProblems(db, null), { type, query: "", tag: "", difficulty: "" });
+  assert.ok(matches.some((p) => p.slug === slug));
+  const detail = readPublicProblem(slug);
+  assert.equal(detail.type, type);
+  assert.deepEqual(detail.options.map((option) => option.key), ["a", "b", "c", "d"]);
+  assert.deepEqual(findProblem(db, slug, null), detail);
+  assert.doesNotMatch(JSON.stringify(detail), /correctOptionKey|correct_option_key/);
+
+  for (const [optionKey, verdict, label] of [["a", "WA", "2"], ["c", "AC", "5"]]) {
+    const id = recordSubmission(db, alex.id, slug, { type, optionKey });
+    assert.ok(id);
+    assert.equal(findSubmission(db, id)?.verdict, verdict);
+    assert.equal(findSubmission(db, id)?.submittedAnswer, label);
+  }
+  assert.equal(recordSubmission(db, alex.id, slug, { type, optionKey: "5" }), null);
+  assert.equal(recordSubmission(db, alex.id, "unknown", { type, optionKey: "c" }), null);
+  assert.equal(recordSubmission(db, alex.id, slug, { type: "Find the Error", optionKey: "c" }), null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM submissions").get()?.count, 2);
+  assert.equal(seed(db), 0);
+  assert.equal(findProblem(db, slug, alex.id)?.status, "Solved");
+});
+
 test("SQLite rejects modifications, replacement, invalid verdicts, and cross-problem choices", (t) => {
   const { db, alex } = practiceDatabase(t);
   const id = recordSubmission(db, alex.id, "CL001", { type: "Predict Output", text: "19" });
