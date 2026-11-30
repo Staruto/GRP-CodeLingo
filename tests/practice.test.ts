@@ -223,6 +223,64 @@ test("Predict Output and Find the Error preserve inputs and track problem status
   assert.doesNotMatch(JSON.stringify(problem), /correctOptionKey|correct_option_key|expectedOutput|expected_output/);
 });
 
+function assertSeededDetail(db: ReturnType<typeof openDatabase>, content: ReturnType<typeof readPublicProblem>) {
+  const detail = findProblem(db, content.slug, null);
+  assert.ok(detail);
+  // SQLite returns tags in creation order, which may differ from the Markdown order.
+  assert.deepEqual({ ...detail, tags: new Set(detail.tags) }, { ...content, tags: new Set(content.tags) });
+}
+
+const findTheErrorExercises = [
+  {
+    slug: "CL004", title: "A Condition That Never Matches", difficulty: "Easy", tags: ["Conditionals", "Variables"],
+    correctKey: "a", correction: "temperature < 2 || temperature > 8",
+  },
+  {
+    slug: "CL006", title: "Where Did the Variable Go?", difficulty: "Medium", tags: ["Variables", "Scope", "Functions"],
+    correctKey: "d", correction: "balance += amount;",
+  },
+  {
+    slug: "CL008", title: "Numbers Hidden in Strings", difficulty: "Medium", tags: ["Strings", "Type Conversion"],
+    correctKey: "b", correction: "digit - '0'",
+  },
+  {
+    slug: "CL010", title: "The Missing Base Case", difficulty: "Hard", tags: ["Recursion", "Conditionals"],
+    correctKey: "c", correction: "n < 10",
+  },
+];
+
+for (const { slug, title, difficulty, tags, correctKey, correction } of findTheErrorExercises) {
+  test(`${slug} seeds its catalogue entry and grades each Find the Error choice`, (t) => {
+    const { db, alex } = practiceDatabase(t);
+    const type = "Find the Error";
+    const content = readPublicProblem(slug);
+    assert.equal(content.type, type);
+    assert.equal(content.codeLanguage, "c");
+    assert.deepEqual(content.options.map(({ key }) => key), ["a", "b", "c", "d"]);
+    assert.equal(content.options.find(({ key }) => key === correctKey)?.label, correction);
+    assert.ok(readFileSync(`content/problems/${slug}/editorial.md`, "utf8").trim());
+
+    assert.equal(seed(db), 0);
+    const summary = listProblems(db, null).find((entry) => entry.slug === slug);
+    assert.ok(summary);
+    assert.deepEqual({ ...summary, tags: new Set(summary.tags) }, {
+      slug, title, type, difficulty, tags: new Set(tags), status: null,
+    });
+    assertSeededDetail(db, content);
+
+    for (const { key, label } of content.options) {
+      const id = recordSubmission(db, alex.id, slug, { type, optionKey: key });
+      assert.ok(id);
+      const submission = findSubmission(db, id);
+      assert.equal(submission?.verdict, key === correctKey ? "AC" : "WA");
+      assert.equal(submission?.submittedAnswer, label);
+    }
+    assert.equal(recordSubmission(db, alex.id, slug, { type, optionKey: "unknown" }), null);
+    assert.equal(recordSubmission(db, alex.id, slug, { type: "Trace Variables", optionKey: correctKey }), null);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM submissions").get()?.count, 4);
+  });
+}
+
 test("submission lists return the newest 50 attempts in scope with stable ordering for ties", (t) => {
   const { db, alex } = practiceDatabase(t);
   db.exec(`
@@ -332,7 +390,7 @@ test("Trace Variables keeps its key private and grades only a valid choice for t
   const detail = readPublicProblem(slug);
   assert.equal(detail.type, type);
   assert.deepEqual(detail.options.map((option) => option.key), ["a", "b", "c", "d"]);
-  assert.deepEqual(findProblem(db, slug, null), detail);
+  assertSeededDetail(db, detail);
   assert.doesNotMatch(JSON.stringify(detail), /correctOptionKey|correct_option_key/);
 
   for (const [optionKey, verdict, label] of [["a", "WA", "2"], ["c", "AC", "5"]]) {
