@@ -9,6 +9,7 @@ const sampleStatuses = new Map<string, ProblemStatus>([
   ["CL001", "Solved"],
   ["CL002", "Attempted"],
   ["CL013", "Not attempted"],
+  ["CL014", "Not attempted"],
 ]);
 export const mockProblemSlugs = [...sampleStatuses.keys()];
 
