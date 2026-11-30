@@ -1,3 +1,5 @@
+import { ButtonLink } from "@/components/button-link";
+import { canViewEditorial } from "@/server/editorial";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { DifficultyBadge } from "@/components/difficulty-badge";
@@ -29,7 +31,8 @@ export async function generateMetadata({ params }: ProblemPageProps) {
 export default async function ProblemPage({ params }: ProblemPageProps) {
   const problem = await requireProblem(params);
   const isMock = !usesLocalDatabase();
-  const action = !isMock && await getCurrentUser() ? submitAnswer.bind(null, problem.slug, problem.type) : undefined;
+  const user = await getCurrentUser();
+  const action = !isMock && user ? submitAnswer.bind(null, problem.slug, problem.type) : undefined;
 
   return (
     <article aria-labelledby="problem-title" className="space-y-8">
@@ -93,6 +96,16 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
             options={"options" in problem ? problem.options : undefined}
             action={action}
           />
+          <div className="mt-5 border-t border-border pt-4">
+            {canViewEditorial(user, problem) ? (
+              <ButtonLink href={`/editorial/${problem.slug}`} variant="secondary">View Editorial</ButtonLink>
+            ) : (
+              <>
+                <button type="button" disabled className="button-link text-muted">View Editorial</button>
+                <p className="mt-2 text-sm text-muted">Submit an attempt to unlock the editorial.</p>
+              </>
+            )}
+          </div>
         </section>
       </div>
     </article>

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // Local detail pages can return a 404 before streaming a response.
   cacheComponents: !localPractice,
   partialPrefetching: !localPractice,
+  outputFileTracingIncludes: { "/editorial/*": ["./content/problems/*/editorial.md"] },
   outputFileTracingExcludes: {
     "/*": ["./content/problems/**/answer.json", "./data/**"],
   },

@@ -1,4 +1,4 @@
-export const singleSelectTypes = ["Find the Error", "Complexity Analysis"] as const;
+export const singleSelectTypes = ["Find the Error", "Complexity Analysis", "Trace Variables"] as const;
 export const problemTypes = ["Predict Output", ...singleSelectTypes] as const;
 export const problemDifficulties = ["Easy", "Medium", "Hard"] as const;
 

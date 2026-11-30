@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate";
 import { findUser, recordSubmission } from "../src/db/practice";
 import { seed } from "../src/db/seed";
 import { getCurrentUser, getPersonalSubmissions } from "../src/server/practice";
+import { getEditorial } from "../src/server/editorial";
 import { registerAccount } from "../src/server/register-account";
 import { verifyLoginCredentials } from "../src/server/verify-login-credentials";
 
@@ -36,6 +37,40 @@ function accountDatabase(t: TestContext) {
   seed(db);
   return db;
 }
+
+test("editorials use this user's attempts on this problem and allow admins to bypass the gate", async (t) => {
+  const db = accountDatabase(t);
+  const alex = findUser(db, "alex")!;
+  db.prepare("INSERT INTO users (username, display_name, time_zone, created_at) VALUES ('sam', 'Sam', 'UTC', 0)").run();
+  recordSubmission(db, findUser(db, "sam")!.id, "CL001", { type: "Predict Output", text: "19" });
+  assert.deepEqual(await getEditorial("CL001"), { title: "Sum of Two Numbers", locked: true });
+  assert.equal(await getEditorial("CL999"), null);
+
+  recordSubmission(db, alex.id, "CL001", { type: "Predict Output", text: "0" });
+  const afterWA = await getEditorial("CL001");
+  assert.ok(afterWA && !afterWA.locked);
+  assert.equal(afterWA.answer, "19\n");
+  assert.match(afterWA.explanation, /printf/);
+  assert.equal((await getEditorial("CL002"))?.locked, true);
+
+  recordSubmission(db, alex.id, "CL002", { type: "Find the Error", optionKey: "b" });
+  const afterAC = await getEditorial("CL002");
+  assert.ok(afterAC && !afterAC.locked);
+  assert.equal(afterAC.answer, "count - 1");
+  assert.equal((await getEditorial("CL014"))?.locked, true);
+  recordSubmission(db, alex.id, "CL014", { type: "Trace Variables", optionKey: "b" });
+  const trace = await getEditorial("CL014");
+  assert.ok(trace && !trace.locked);
+  assert.equal(trace.answer, "5");
+  assert.match(trace.explanation, /second iteration/);
+  assert.equal((await getEditorial("CL013"))?.locked, true);
+  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(alex.id);
+  const asAdmin = await getEditorial("CL013");
+  assert.ok(asAdmin && !asAdmin.locked);
+  assert.equal(asAdmin.answer, "O(log n)");
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(alex.id);
+  assert.deepEqual(await getEditorial("CL013"), { title: "Counting Halvings", locked: true });
+});
 
 test("account migration preserves legacy users, roles and practice history", (t) => {
   const db = openDatabase(":memory:");

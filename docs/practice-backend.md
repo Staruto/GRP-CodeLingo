@@ -6,7 +6,7 @@ Follow the [README setup](../README.md#getting-started) to run CodeLingo locally
 
 | Feature | Default mock app | Local SQLite practice |
 | --- | --- | --- |
-| Catalogue | 13 example entries. CL001, CL002 and CL013 have detail pages. | CL001, CL002 and CL013 are seeded with complete content. |
+| Catalogue | 14 example entries. CL001, CL002, CL013 and CL014 have detail pages. | CL001, CL002, CL013 and CL014 are seeded with complete content. |
 | Grading | The answer form is a preview. Sample results are at `/submissions/SUB-001` and `/submissions/SUB-002`. | Submit an answer as Alex and open the saved result at `/submissions/<uuid>`. |
 | Submission history | `/submissions` shows labelled prototype attempts. | `/submissions` shows the latest 50 attempts across all users. `/submissions/me` shows the latest 50 for the configured development identity. |
 | Home chart | Labelled example counts. | The number of problems Alex first solved each day. |
@@ -73,7 +73,7 @@ database without removing a teammate's existing test data.
 - A Server Action validates and grades each attempt, then appends it with
   verdict `AC` or `WA`. Predict Output comparisons normalize line endings and
   ignore trailing spaces, trailing tabs, and final blank lines. Leading spaces,
-  internal spacing, and case still matter. Find the Error and Complexity Analysis
+  internal spacing, and case still matter. Find the Error, Complexity Analysis and Trace Variables
   compare the selected option's stable key with the stored key. SQLite rejects
   edits and deletes of saved attempts.
 - SQLite stores timestamps in UTC. Alex's timezone is `Asia/Shanghai`. The
@@ -87,7 +87,8 @@ database without removing a teammate's existing test data.
 1. Add a directory under `content/problems/` with a slug unused by both the
    content and the mock catalogue. See [CL001](../content/problems/CL001/problem.md)
    for Predict Output, [CL002](../content/problems/CL002/problem.md) for Find
-   the Error, or [CL013](../content/problems/CL013/problem.md) for Complexity Analysis.
+   the Error, [CL013](../content/problems/CL013/problem.md) for Complexity Analysis,
+   or [CL014](../content/problems/CL014/problem.md) for Trace Variables.
 2. Add `problem.md` with YAML front matter for title, type, difficulty, and tags,
    plus a Markdown statement. For single-select questions, include ordered options with
    stable keys. Put the C code in `example.c`. Statements render on the server
