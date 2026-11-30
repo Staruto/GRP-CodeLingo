@@ -11,6 +11,11 @@ test("direct mock editorial requests enforce the gate in HTML and RSC responses"
     const locked = await response.text();
     assert.match(locked, /Submit an attempt to unlock the editorial/);
     assert.doesNotMatch(locked, /O\(log n\)|Doubling the starting value|explanation-heading/);
+    const trace = await fetch(new URL("/editorial/CL014", origin), { headers });
+    assert.equal(trace.status, 200);
+    const traceLocked = await trace.text();
+    assert.match(traceLocked, /Submit an attempt to unlock the editorial/);
+    assert.doesNotMatch(traceLocked, /Start a trace table|explanation-heading/);
     for (const [slug, explanation] of [["CL001", "Start with the two assignments"], ["CL002", "last valid index"]]) {
       const unlocked = await fetch(new URL("/editorial/" + slug, origin), { headers });
       assert.equal(unlocked.status, 200);

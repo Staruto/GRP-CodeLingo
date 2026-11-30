@@ -57,6 +57,12 @@ test("editorials use this user's attempts on this problem and allow admins to by
   const afterAC = await getEditorial("CL002");
   assert.ok(afterAC && !afterAC.locked);
   assert.equal(afterAC.answer, "count - 1");
+  assert.equal((await getEditorial("CL014"))?.locked, true);
+  recordSubmission(db, alex.id, "CL014", { type: "Trace Variables", optionKey: "b" });
+  const trace = await getEditorial("CL014");
+  assert.ok(trace && !trace.locked);
+  assert.equal(trace.answer, "5");
+  assert.match(trace.explanation, /second iteration/);
   assert.equal((await getEditorial("CL013"))?.locked, true);
   db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(alex.id);
   const asAdmin = await getEditorial("CL013");
