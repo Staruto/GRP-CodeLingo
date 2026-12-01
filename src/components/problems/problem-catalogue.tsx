@@ -155,10 +155,13 @@ export function ProblemCatalogue({ catalogue, isMock }: {
                 <div className="min-w-0">
                   <p className="font-mono text-xs text-muted">{problem.slug}</p>
                   <h3 className="mt-1 font-bold">
-                    <Link className="text-link inline-block py-1" href={`/problems/${problem.slug}`}>
-                      {problem.title}
-                    </Link>
+                    {problem.previewOnly ? problem.title : (
+                      <Link className="text-link inline-block py-1" href={`/problems/${problem.slug}`}>
+                        {problem.title}
+                      </Link>
+                    )}
                   </h3>
+                  {problem.previewOnly && <p className="mt-1 text-xs text-muted">Preview only</p>}
                 </div>
                 <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-[1.1fr_0.7fr_1.4fr_0.9fr]">
                   <div className="min-w-0">

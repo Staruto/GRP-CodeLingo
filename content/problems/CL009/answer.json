@@ -1,0 +1,3 @@
+{
+  "expectedOutput": "down 3\ndown 2\ndown 1\nbase\nup 1\nup 2\nup 3\n"
+}

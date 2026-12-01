@@ -1,5 +1,6 @@
 import "server-only";
-import { readPublicProblem } from "@/db/content";
+import { readdirSync } from "node:fs";
+import { problemContentDirectory, readPublicProblem } from "@/db/content";
 import { devProfile } from "@/db/dev-profile";
 import type { PracticeStats, ProblemDetail, ProblemStatus, ProblemSummary, SubmissionSummary, SubmissionView } from "@/lib/practice";
 import { practiceCalendar } from "./practice-stats";
@@ -11,13 +12,6 @@ const sampleStatuses = new Map<string, ProblemStatus>([
   ["CL013", "Not attempted"],
   ["CL014", "Not attempted"],
 ]);
-export const mockProblemSlugs = [...sampleStatuses.keys()];
-
-export function getMockProblem(slug: string): ProblemDetail | null {
-  const status = sampleStatuses.get(slug);
-  return status ? { ...readPublicProblem(slug), status } : null;
-}
-
 const cataloguePreviews: readonly ProblemSummary[] = [
   {
     slug: "CL003",
@@ -101,12 +95,28 @@ const cataloguePreviews: readonly ProblemSummary[] = [
   },
 ];
 
+export const mockProblemSlugs = readdirSync(problemContentDirectory, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && /^CL\d{3,}$/.test(entry.name))
+  .map((entry) => entry.name)
+  .sort();
+
+export function getMockProblem(slug: string): ProblemDetail | null {
+  if (!mockProblemSlugs.includes(slug)) return null;
+  const status = sampleStatuses.get(slug) ??
+    cataloguePreviews.find((preview) => preview.slug === slug)?.status ??
+    "Not attempted";
+  return { ...readPublicProblem(slug), status };
+}
+
 export function getMockProblems(): readonly ProblemSummary[] {
   const completed = mockProblemSlugs.map((slug) => {
     const { title, type, difficulty, tags, status } = getMockProblem(slug)!;
     return { slug, title, type, difficulty, tags, status };
   });
-  return [...completed, ...cataloguePreviews].sort((a, b) => a.slug.localeCompare(b.slug));
+  const remainingPreviews = cataloguePreviews
+    .filter((preview) => !mockProblemSlugs.includes(preview.slug))
+    .map((preview) => ({ ...preview, previewOnly: true }));
+  return [...completed, ...remainingPreviews].sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
 export function getMockSubmission(id: string): SubmissionView | null {

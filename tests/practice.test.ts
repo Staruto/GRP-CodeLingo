@@ -31,6 +31,32 @@ test("problem details preserve the Markdown body verbatim before and after seedi
   assert.equal(findProblem(db, "CL001", null)?.statementMarkdown, content);
 });
 
+test("the four new Predict Output exercises seed and grade with the existing rules", (t) => {
+  const { db, alex } = practiceDatabase(t);
+  const exercises = [
+    ["CL003", "Counting with a Loop", "Easy", "4 4\n3 3\n2 2\n1 1\n"],
+    ["CL005", "Building a Message", "Medium", "Lab-8\nLab-10\nLab-12\n"],
+    ["CL007", "Following Nested Loops", "Medium", "Row 1: 1 2 3\nRow 2: 1 2 3\nRow 3: 1 2 3\n"],
+    ["CL009", "Tracing Recursive Calls", "Hard", "down 3\ndown 2\ndown 1\nbase\nup 3\nup 2\nup 1\n"],
+  ] as const;
+
+  for (const [slug, title, difficulty, wrong] of exercises) {
+    const content = readPublicProblem(slug);
+    assert.deepEqual([content.title, content.difficulty, content.type], [title, difficulty, "Predict Output"]);
+    const seeded = findProblem(db, slug, alex.id);
+    assert.ok(seeded && seeded.type === "Predict Output");
+    assert.equal(seeded.exampleCode, content.exampleCode);
+    assert.match(readFileSync(`content/problems/${slug}/editorial.md`, "utf8"), /## Explanation/);
+
+    const { expectedOutput } = JSON.parse(readFileSync(`content/problems/${slug}/answer.json`, "utf8"));
+    for (const [text, verdict] of [[expectedOutput, "AC"], [expectedOutput.replace(/\n/g, "\r\n"), "AC"], [wrong, "WA"]]) {
+      const id = recordSubmission(db, alex.id, slug, { type: "Predict Output", text });
+      assert.ok(id);
+      assert.equal(findSubmission(db, id)?.verdict, verdict);
+    }
+  }
+});
+
 test("the role migration upgrades an existing user without changing their submissions", (t) => {
   const db = openDatabase(":memory:");
   t.after(() => db.close());
