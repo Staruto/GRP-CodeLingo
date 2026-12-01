@@ -30,6 +30,7 @@ export type ProblemSummary = {
   difficulty: ProblemDifficulty;
   tags: readonly string[];
   status: ProblemStatus | null;
+  previewOnly?: boolean;
 };
 
 export type ProblemOption = { key: string; label: string };

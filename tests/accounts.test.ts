@@ -10,6 +10,7 @@ import { findUser, recordSubmission } from "../src/db/practice";
 import { seed } from "../src/db/seed";
 import { getCurrentUser, getPersonalSubmissions } from "../src/server/practice";
 import { getEditorial } from "../src/server/editorial";
+import { getMockProblem, getMockProblems, mockProblemSlugs } from "../src/server/mock-practice";
 import { registerAccount } from "../src/server/register-account";
 import { verifyLoginCredentials } from "../src/server/verify-login-credentials";
 
@@ -37,6 +38,27 @@ function accountDatabase(t: TestContext) {
   seed(db);
   return db;
 }
+
+test("the mock catalogue links file-backed exercises once and marks unfinished previews", () => {
+  const catalogue = getMockProblems();
+  for (const slug of ["CL001", "CL002", "CL003", "CL004", "CL005", "CL006", "CL007", "CL008", "CL009", "CL010", "CL013", "CL014"]) {
+    assert.ok(mockProblemSlugs.includes(slug));
+    const entries = catalogue.filter((entry) => entry.slug === slug);
+    assert.equal(entries.length, 1);
+    const detail = getMockProblem(slug);
+    assert.ok(detail);
+    assert.deepEqual(entries[0], {
+      slug, title: detail.title, difficulty: detail.difficulty, type: detail.type, tags: detail.tags, status: detail.status,
+    });
+    assert.doesNotMatch(JSON.stringify(detail), /expectedOutput|correctOptionKey/);
+  }
+  assert.equal(getMockProblem("CL003")?.status, "Solved");
+  for (const slug of ["CL011", "CL012"]) {
+    assert.equal(catalogue.find((entry) => entry.slug === slug)?.previewOnly, true);
+    assert.equal(getMockProblem(slug), null);
+  }
+  assert.equal(getMockProblem("CL999"), null);
+});
 
 test("editorials use this user's attempts on this problem and allow admins to bypass the gate", async (t) => {
   const db = accountDatabase(t);
