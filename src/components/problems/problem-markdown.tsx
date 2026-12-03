@@ -15,14 +15,18 @@ export function ProblemMarkdown({ markdown }: { markdown: string }) {
   );
 }
 
-export function ProblemExample({ code, language }: { code: string; language: string }) {
+export function formatProblemExample(code: string, language: string) {
   const longestBackticks = (code.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 2);
   const fence = "`".repeat(longestBackticks + 1);
+  return `${fence}${language}\n${code}\n${fence}`;
+}
+
+export function ProblemExample({ markdown }: { markdown: string }) {
   return (
     <Markdown skipHtml rehypePlugins={[rehypeSanitize, rehypeHighlight]} components={{
       pre: ({ children }) => <pre className={`p-4 text-sm leading-6 ${highlightStyles}`}>{children}</pre>,
     }}>
-      {`${fence}${language}\n${code}\n${fence}`}
+      {markdown}
     </Markdown>
   );
 }

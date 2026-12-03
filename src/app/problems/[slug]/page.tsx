@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { DifficultyBadge } from "@/components/difficulty-badge";
 import { AnswerForm } from "@/components/problems/answer-form";
 import { CopyMarkdownButton } from "@/components/problems/copy-markdown-button";
-import { ProblemExample, ProblemMarkdown } from "@/components/problems/problem-markdown";
+import { formatProblemExample, ProblemExample, ProblemMarkdown } from "@/components/problems/problem-markdown";
 import { getCurrentUser, getProblem, getSampleProblemSlugs, usesLocalDatabase } from "@/server/practice";
 import { submitAnswer } from "@/server/submit-answer";
 
@@ -31,6 +31,7 @@ export async function generateMetadata({ params }: ProblemPageProps) {
 export default async function ProblemPage({ params }: ProblemPageProps) {
   const problem = await requireProblem(params);
   const isMock = !usesLocalDatabase();
+  const exampleMarkdown = formatProblemExample(problem.exampleCode, problem.codeLanguage);
   const user = await getCurrentUser();
   const action = !isMock && user ? submitAnswer.bind(null, problem.slug, problem.type) : undefined;
 
@@ -65,7 +66,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
         <section aria-labelledby="statement-heading" className="min-w-0 space-y-4">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
             <h2 id="statement-heading" className="section-heading">Problem statement</h2>
-            <CopyMarkdownButton markdown={problem.statementMarkdown} />
+            <CopyMarkdownButton markdown={`${problem.statementMarkdown}\n\n${exampleMarkdown}`} />
           </div>
           <ProblemMarkdown markdown={problem.statementMarkdown} />
           <figure className="rounded-md border border-border bg-background">
@@ -81,7 +82,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
               tabIndex={0}
               className="overflow-x-auto"
             >
-              <ProblemExample code={problem.exampleCode} language={problem.codeLanguage} />
+              <ProblemExample markdown={exampleMarkdown} />
             </div>
           </figure>
         </section>
