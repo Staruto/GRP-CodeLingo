@@ -14,8 +14,7 @@ from 1024px. The header uses the same alignment. Page padding is 32px vertically
 increasing to 40px from 640px.
 
 The header shows CodeLingo, Home, Problems, Submissions, and the current profile. Navigation
-moves below the brand and profile on mobile. The mock profile links to the
-reserved `/profile` route. In SQLite mode the header shows the seeded user's name.
+moves below the brand and profile on mobile. The current username links to its public profile in both mock and SQLite modes.
 
 | Destination | Route | Status |
 | --- | --- | --- |
@@ -25,7 +24,7 @@ reserved `/profile` route. In SQLite mode the header shows the seeded user's nam
 | Public submissions | `/submissions` | Recent practice attempts with links to the submission, problem, and public profile |
 | Personal submissions | `/submissions/me` | Practice history for the configured development identity |
 | Submission detail | `/submissions/[submissionId]` | Sample IDs in mock mode and saved UUIDs in SQLite mode |
-| User profile | `/profile` | Reserved for future work |
+| User profile | `/users/[username]` | Public profile and practice statistics |
 
 The Problems and Submissions navigation items remain active on their respective nested routes. Use
 `next/link` for internal navigation.

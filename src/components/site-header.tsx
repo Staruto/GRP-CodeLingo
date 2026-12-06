@@ -29,24 +29,21 @@ async function HeaderProfile() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const className = "order-2 ml-auto flex items-center gap-2 rounded-md sm:order-3 sm:py-3";
-  const profile = (
-    <>
+  return (
+    <Link
+      href={`/users/${encodeURIComponent(user.username)}`}
+      aria-label={`View ${user.username}'s profile`}
+      className="order-2 ml-auto flex items-center gap-2 rounded-md hover:text-accent sm:order-3 sm:py-3"
+    >
       <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full border border-border bg-background text-xs font-bold text-muted">
         {user.username.slice(0, 2).toUpperCase()}
       </span>
       <div className="text-sm leading-tight">
-        <p className="font-bold">{user.displayName}</p>
+        <p className="font-bold">{user.username}</p>
         {isMock && <p className="mt-1 text-xs text-muted">Example profile</p>}
       </div>
-    </>
-  );
-
-  return isMock ? (
-    <Link href="/profile" aria-label={`View ${user.displayName}'s profile`} className={`${className} hover:text-accent`}>
-      {profile}
     </Link>
-  ) : <div className={className}>{profile}</div>;
+  );
 }
 
 function SiteNavigationFallback() {
