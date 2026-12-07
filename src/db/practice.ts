@@ -5,7 +5,7 @@ import type {
   CurrentUser, ProblemDetail, ProblemDifficulty, ProblemStatus, ProblemSummary, ProblemType,
   PublicUserProfile, SingleSelectType, SubmissionSummary, SubmissionView, Verdict,
 } from "../lib/practice";
-import { derivePracticeStats } from "../server/practice-stats";
+import { derivePracticeStats, deriveProfileActivity } from "../server/practice-stats";
 import { inTransaction } from "./connection";
 
 export function findUser(db: DatabaseSync, username: string): CurrentUser | null {
@@ -21,9 +21,9 @@ export function findUser(db: DatabaseSync, username: string): CurrentUser | null
   } : null;
 }
 
-export function findPublicUserProfile(db: DatabaseSync, username: string): PublicUserProfile | null {
+export function findPublicUserProfile(db: DatabaseSync, username: string, now = Date.now()): PublicUserProfile | null {
   const row = db.prepare(`
-    SELECT u.username, u.display_name, u.created_at,
+    SELECT u.id, u.username, u.display_name, u.created_at, u.time_zone,
       COUNT(s.id) AS total_attempts,
       COUNT(DISTINCT CASE WHEN s.verdict = 'AC' THEN s.problem_id END) AS solved_problems
     FROM users u
@@ -31,13 +31,20 @@ export function findPublicUserProfile(db: DatabaseSync, username: string): Publi
     WHERE u.username = ?
     GROUP BY u.id
   `).get(username);
-  return row ? {
+  if (!row) return null;
+  const accepted = db.prepare(`
+    SELECT s.submitted_at AS timestamp, p.slug AS problem, p.difficulty
+    FROM submissions s JOIN problems p ON p.id = s.problem_id
+    WHERE s.user_id = ? AND s.verdict = 'AC' AND s.submitted_at <= ?
+  `).iterate(row.id, now) as Iterable<{ timestamp: number; problem: string; difficulty: ProblemDifficulty }>;
+  return {
+    activity: deriveProfileActivity(now, String(row.time_zone), accepted),
     username: String(row.username),
     displayName: String(row.display_name),
     joinedAt: new Date(Number(row.created_at)).toISOString(),
     solvedProblems: Number(row.solved_problems),
     totalAttempts: Number(row.total_attempts),
-  } : null;
+  };
 }
 
 type ProblemRow = {

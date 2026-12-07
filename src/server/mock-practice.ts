@@ -2,7 +2,10 @@ import "server-only";
 import { readdirSync } from "node:fs";
 import { problemContentDirectory, readPublicProblem } from "@/db/content";
 import { devProfile } from "@/db/dev-profile";
-import type { PracticeStats, ProblemDetail, ProblemStatus, ProblemSummary, SubmissionSummary, SubmissionView } from "@/lib/practice";
+import { problemDifficulties } from "@/lib/practice";
+import type {
+  PracticeStats, ProblemDetail, ProblemStatus, ProblemSummary, ProfileActivity, SubmissionSummary, SubmissionView,
+} from "@/lib/practice";
 import { practiceCalendar } from "./practice-stats";
 import { isMockSubmissionId, mockSubmissionIds } from "./practice-mode";
 
@@ -150,4 +153,33 @@ export function getMockPracticeStats(now: number, timeZone: string): PracticeSta
     return { day, date: dateOfDay(day), solved };
   });
   return { days, today, monthLabel, streak: 0, topics: [] };
+}
+
+export function getMockProfileActivity(now: number, timeZone: string): ProfileActivity {
+  const { day: todayDay, dateOfDay } = practiceCalendar(now, timeZone);
+  const days = Array.from({ length: 365 }, (_, index) => {
+    const offset = 364 - index;
+    const date = dateOfDay(todayDay - offset);
+    const ordinal = Date.parse(date) / 86_400_000;
+    const hash = Math.abs((ordinal * 37 + 13) % 29);
+    let solved = 0;
+    if (offset <= 3 || (offset >= 28 && offset <= 36)) {
+      solved = 1 + (hash % 5);
+    } else if (hash < 10) {
+      solved = hash < 4 ? 1 : hash < 7 ? 2 : hash < 9 ? 3 + (hash % 2) : 5;
+    }
+    const difficulty = solved === 0 ? null : problemDifficulties[(ordinal + solved) % problemDifficulties.length];
+    return { date, solved, difficulty };
+  });
+  let currentStreak = 0;
+  for (let index = days.length - 1; index >= 0 && days[index].solved > 0; index--) {
+    currentStreak++;
+  }
+  let longestStreak = 0;
+  let run = 0;
+  for (const day of days) {
+    run = day.solved > 0 ? run + 1 : 0;
+    longestStreak = Math.max(longestStreak, run);
+  }
+  return { days, currentStreak, longestStreak };
 }

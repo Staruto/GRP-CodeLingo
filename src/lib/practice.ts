@@ -17,10 +17,23 @@ export type CurrentUser = {
   role: UserRole;
 };
 
+export type ActivityDay = {
+  date: string;
+  solved: number;
+  difficulty: ProblemDifficulty | null;
+};
+
+export type ProfileActivity = {
+  days: ActivityDay[];
+  currentStreak: number;
+  longestStreak: number;
+};
+
 export type PublicUserProfile = Pick<CurrentUser, "username" | "displayName"> & {
   joinedAt: string;
   solvedProblems: number;
   totalAttempts: number;
+  activity: ProfileActivity;
 };
 
 export type ProblemSummary = {
