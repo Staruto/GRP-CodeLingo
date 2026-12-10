@@ -10,7 +10,8 @@ import type { CurrentUser, PublicUserProfile } from "@/lib/practice";
 import { derivePracticeStats } from "./practice-stats";
 import { mockSubmissionIds, usesLocalDatabase } from "./practice-mode";
 import {
-  getMockPracticeStats, getMockProblem, getMockProblems, getMockSubmission, getMockSubmissions, mockProblemSlugs,
+  getMockPracticeStats, getMockProblem, getMockProblems, getMockProfileActivity, getMockSubmission,
+  getMockSubmissions, mockProblemSlugs,
 } from "./mock-practice";
 
 export { usesLocalDatabase };
@@ -49,6 +50,7 @@ export const getUserProfile = cache(async (username: string): Promise<PublicUser
     joinedAt: "2026-11-01T00:00:00.000Z",
     solvedProblems,
     totalAttempts: submissions.length,
+    activity: getMockProfileActivity(Date.now(), devProfile.timeZone),
   };
 });
 

@@ -119,8 +119,21 @@ test("public profiles expose only public fields and count each solved problem on
     VALUES (2, 'sam', 'Sam', 'UTC', ?, 'admin', 'private@example.test', 'test-password-hash')
   `).run(Date.parse(joinedAt));
 
+  function samSummary() {
+    const profile = findPublicUserProfile(db, "sam");
+    assert.ok(profile);
+    const { activity, ...summary } = profile;
+    assert.equal(activity.days.length, 365);
+    assert.doesNotMatch(JSON.stringify(profile), /private@example\.test|test-password-hash|passwordHash|password_hash|email/);
+    return summary;
+  }
   const sam = { username: "sam", displayName: "Sam", joinedAt };
-  assert.deepEqual(findPublicUserProfile(db, "sam"), { ...sam, solvedProblems: 0, totalAttempts: 0 });
+  const initialSam = findPublicUserProfile(db, "sam");
+  assert.ok(initialSam);
+  assert.equal(initialSam.activity.currentStreak, 0);
+  assert.equal(initialSam.activity.longestStreak, 0);
+  assert.ok(initialSam.activity.days.every(({ solved, difficulty }) => solved === 0 && difficulty === null));
+  assert.deepEqual(samSummary(), { ...sam, solvedProblems: 0, totalAttempts: 0 });
   assert.equal(findPublicUserProfile(db, "unknown"), null);
 
   recordSubmission(db, alex.id, "CL001", { type: "Predict Output", text: "19" });
@@ -128,10 +141,74 @@ test("public profiles expose only public fields and count each solved problem on
   recordSubmission(db, alex.id, "CL002", { type: "Find the Error", optionKey: "a" });
   recordSubmission(db, 2, "CL002", { type: "Find the Error", optionKey: "b" });
 
+  // Catch reads of private columns even when the mapper drops them from the response.
+  db.function("private_profile_field", (name) => assert.fail(`Public profile query read users.${name}`));
+  db.exec(`
+    CREATE TEMP VIEW users AS SELECT id, username, display_name, time_zone, created_at,
+      private_profile_field('email') AS email,
+      private_profile_field('password_hash') AS password_hash,
+      private_profile_field('role') AS role
+    FROM main.users
+  `);
+
   const alexProfile = findPublicUserProfile(db, "alex");
   assert.equal(alexProfile?.solvedProblems, 1);
   assert.equal(alexProfile?.totalAttempts, 3);
-  assert.deepEqual(findPublicUserProfile(db, "sam"), { ...sam, solvedProblems: 1, totalAttempts: 1 });
+  assert.deepEqual(samSummary(), { ...sam, solvedProblems: 1, totalAttempts: 1 });
+});
+
+test("profile activity uses the owner's dates across DST and full-history accepted streaks", (t) => {
+  const { db, alex } = practiceDatabase(t);
+  db.prepare("UPDATE users SET time_zone = 'America/New_York' WHERE id = ?").run(alex.id);
+  const insert = db.prepare(`
+    INSERT INTO submissions (id, user_id, problem_id, verdict, submitted_at, submitted_text)
+    SELECT lower(hex(randomblob(16))), ?, id, ?, ?, 'sample' FROM problems WHERE slug = ?
+  `);
+  function submit(time: string, slug = "CL001", verdict = "AC") {
+    insert.run(alex.id, verdict, Date.parse(time), slug);
+  }
+  // This four-day run is older than the visible window.
+  for (const day of ["01", "02", "03", "04"]) submit(`2022-01-${day}T12:00Z`);
+  submit("2024-03-10T04:59Z"); // Mar 9 in New York
+  submit("2024-03-10T05:00Z"); // Mar 10 at midnight
+  submit("2024-03-10T07:01Z"); // same problem after DST jumps forward
+  submit("2024-03-11T03:59Z", "CL009"); // still Mar 10
+  submit("2024-03-11T04:00Z", "CL005", "WA");
+
+  function activity(time: string) {
+    return findPublicUserProfile(db, "alex", Date.parse(time))!.activity;
+  }
+  const { days, currentStreak, longestStreak } = activity("2024-03-11T12:00Z");
+  assert.equal(days.length, 365);
+  assert.equal(days[0].date, "2023-03-13");
+  assert.ok(days.some(({ date }) => date === "2024-02-29"));
+  assert.deepEqual(days.slice(-3), [
+    { date: "2024-03-09", solved: 1, difficulty: "Easy" },
+    { date: "2024-03-10", solved: 2, difficulty: "Hard" },
+    { date: "2024-03-11", solved: 0, difficulty: null },
+  ]);
+  assert.equal(currentStreak, 2);
+  assert.equal(longestStreak, 4);
+  assert.equal(activity("2024-03-10T12:00Z").currentStreak, 2);
+  assert.equal(activity("2024-03-12T12:00Z").currentStreak, 0);
+  submit("2024-11-03T05:30Z");
+  submit("2024-11-03T06:30Z");
+  assert.equal(activity("2024-11-03T12:00Z").days.at(-1)?.solved, 1);
+
+  // Consecutive days across leap day and highest-difficulty order independence (Hard before Easy, Easy + Medium).
+  submit("2024-02-28T17:00Z", "CL009");
+  submit("2024-02-28T18:00Z", "CL001");
+  submit("2024-02-29T17:00Z", "CL001");
+  submit("2024-02-29T18:00Z", "CL005");
+  submit("2024-03-01T17:00Z", "CL001");
+  const leap = activity("2024-03-01T20:00Z");
+  assert.deepEqual(leap.days.slice(-3), [
+    { date: "2024-02-28", solved: 2, difficulty: "Hard" },
+    { date: "2024-02-29", solved: 2, difficulty: "Medium" },
+    { date: "2024-03-01", solved: 1, difficulty: "Easy" },
+  ]);
+  assert.equal(leap.currentStreak, 3);
+  assert.equal(leap.longestStreak, 4);
 });
 
 test("migrations and reseeding preserve problem IDs, users, and submission history", (t) => {

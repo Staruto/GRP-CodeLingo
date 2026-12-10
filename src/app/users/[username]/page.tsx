@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ActivityCalendar } from "@/components/users/activity-calendar";
 import { ButtonLink } from "@/components/button-link";
 import { getSampleProfileUsernames, getUserProfile, usesLocalDatabase } from "@/server/practice";
 
@@ -25,7 +26,7 @@ export default function UserProfilePage({ params }: PageProps<"/users/[username]
 
 async function UserProfile({ params }: Pick<PageProps<"/users/[username]">, "params">) {
   const isMock = !usesLocalDatabase();
-  if (!isMock) await connection();
+  await connection();
 
   const { username } = await params;
   const profile = await getUserProfile(username);
@@ -57,6 +58,8 @@ async function UserProfile({ params }: Pick<PageProps<"/users/[username]">, "par
           </div>
         </dl>
       </section>
+
+      <ActivityCalendar activity={profile.activity} isMock={isMock} />
 
       <ButtonLink href="/problems">Browse problems</ButtonLink>
     </div>

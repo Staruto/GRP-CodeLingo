@@ -1,4 +1,4 @@
-import type { PracticeStats } from "../lib/practice";
+import { problemDifficulties, type PracticeStats, type ProblemDifficulty, type ProfileActivity } from "../lib/practice";
 
 export function practiceCalendar(now: number, timeZone: string) {
   const formatter = new Intl.DateTimeFormat("en", {
@@ -55,4 +55,54 @@ export function derivePracticeStats(
   });
 
   return { days, today: calendar.today, monthLabel: calendar.monthLabel, streak, topics };
+}
+
+export function deriveProfileActivity(
+  now: number,
+  timeZone: string,
+  acceptances: Iterable<{ timestamp: number; problem: string; difficulty: ProblemDifficulty }>,
+): ProfileActivity {
+  const calendar = practiceCalendar(now, timeZone);
+  const firstDate = calendar.dateOfDay(calendar.day - 364);
+  const activeDates = new Set<string>();
+  const visible = new Map<string, { problems: Set<string>; difficulty: ProblemDifficulty }>();
+  for (const { timestamp, problem, difficulty } of acceptances) {
+    if (timestamp > now) continue;
+    const date = calendar.dateAt(timestamp);
+    activeDates.add(date);
+    if (date < firstDate) continue;
+    const entry = visible.get(date) ?? { problems: new Set<string>(), difficulty };
+    entry.problems.add(problem);
+    if (problemDifficulties.indexOf(difficulty) > problemDifficulties.indexOf(entry.difficulty)) {
+      entry.difficulty = difficulty;
+    }
+    visible.set(date, entry);
+  }
+
+  const days = Array.from({ length: 365 }, (_, index) => {
+    const date = calendar.dateOfDay(calendar.day - 364 + index);
+    const entry = visible.get(date);
+    return { date, solved: entry?.problems.size ?? 0, difficulty: entry?.difficulty ?? null };
+  });
+  // Compare calendar dates as UTC ordinals, independent of the length of a local day.
+  let previous = -Infinity;
+  let run = 0;
+  let longestStreak = 0;
+  const dates = [...activeDates].sort();
+  for (const date of dates) {
+    const ordinal = Date.parse(date) / 86_400_000;
+    run = ordinal === previous + 1 ? run + 1 : 1;
+    previous = ordinal;
+    longestStreak = Math.max(longestStreak, run);
+  }
+  const currentStreak = (() => {
+    let streak = 0;
+    let streakDay = activeDates.has(calendar.today) ? calendar.day : calendar.day - 1;
+    while (activeDates.has(calendar.dateOfDay(streakDay))) {
+      streak++;
+      streakDay--;
+    }
+    return streak;
+  })();
+  return { days, currentStreak, longestStreak };
 }
