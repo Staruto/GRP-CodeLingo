@@ -33,3 +33,12 @@ export function inTransaction<T>(db: DatabaseSync, run: () => T) {
     throw error;
   }
 }
+
+export function withLocalDatabase<T>(run: (db: ReturnType<typeof openDatabase>) => T) {
+  const db = openDatabase(databasePath());
+  try {
+    return run(db);
+  } finally {
+    db.close();
+  }
+}

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { databasePath, openDatabase } from "@/db/connection";
+import { withLocalDatabase } from "@/db/connection";
 import { devProfile } from "@/db/dev-profile";
 import {
   findProblem, findPublicUserProfile, findSubmission, findUser, listProblems,
@@ -14,16 +14,7 @@ import {
   getMockSubmissions, mockProblemSlugs,
 } from "./mock-practice";
 
-export { usesLocalDatabase };
-
-export function withLocalDatabase<T>(run: (db: ReturnType<typeof openDatabase>) => T) {
-  const db = openDatabase(databasePath());
-  try {
-    return run(db);
-  } finally {
-    db.close();
-  }
-}
+export { usesLocalDatabase, withLocalDatabase };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!usesLocalDatabase()) return devProfile;
