@@ -9,6 +9,7 @@ import { createSession, deleteUserSessions, findSessionUser } from "../src/db/se
 import { getSessionUser, logout, startSession } from "../src/server/sessions";
 import { verify } from "argon2";
 import { openDatabase } from "../src/db/connection";
+import { devProfile } from "../src/db/dev-profile";
 import { migrate } from "../src/db/migrate";
 import { findUser, recordSubmission } from "../src/db/practice";
 import { seed } from "../src/db/seed";
@@ -104,6 +105,26 @@ test("mock mode skips session storage and request cookies", async (t) => {
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sessions").get()?.count, 0);
 });
 
+test("current user requires a valid SQLite session and keeps the example profile in mock mode", async (t) => {
+  const db = accountDatabase(t);
+  const jar = sessionCookies(t);
+  assert.equal(await getCurrentUser(), null);
+  assert.deepEqual(await getPersonalSubmissions(), []);
+  assert.equal((await getEditorial("CL001"))?.locked, true);
+  jar.set("codelingo_session", "unknown");
+  assert.equal(await getCurrentUser(), null);
+  const alex = findUser(db, "alex")!;
+  const expired = createSession(db, alex.id, 0);
+  jar.set("codelingo_session", expired.token);
+  assert.equal(await getCurrentUser(), null);
+  await startSession(alex.id);
+  assert.deepEqual(await getCurrentUser(), alex);
+  await logout();
+  assert.equal(await getCurrentUser(), null);
+  delete process.env.CODELINGO_DATA_SOURCE;
+  assert.deepEqual(await getCurrentUser(), devProfile);
+});
+
 test("the mock catalogue links file-backed exercises once and marks unfinished previews", () => {
   const catalogue = getMockProblems();
   for (const slug of ["CL001", "CL002", "CL003", "CL004", "CL005", "CL006", "CL007", "CL008", "CL009", "CL010", "CL013", "CL014"]) {
@@ -128,6 +149,8 @@ test("the mock catalogue links file-backed exercises once and marks unfinished p
 test("editorials use this user's attempts on this problem and allow admins to bypass the gate", async (t) => {
   const db = accountDatabase(t);
   const alex = findUser(db, "alex")!;
+  sessionCookies(t);
+  await startSession(alex.id);
   db.prepare("INSERT INTO users (username, display_name, time_zone, created_at) VALUES ('sam', 'Sam', 'UTC', 0)").run();
   recordSubmission(db, findUser(db, "sam")!.id, "CL001", { type: "Predict Output", text: "19" });
   assert.deepEqual(await getEditorial("CL001"), { title: "Sum of Two Numbers", locked: true });
@@ -261,16 +284,19 @@ test("invalid registration inputs and mock mode do not create accounts", async (
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users").get()?.count, 1);
 });
 
-test("verifies credentials with the stored role while personal history stays with the development user", async (t) => {
+test("verification alone keeps the active session and switching sessions isolates personal history", async (t) => {
   const db = accountDatabase(t);
   const result = await registerAccount(registration);
   assert.ok(result.ok);
+  sessionCookies(t);
+  await startSession(findUser(db, "alex")!.id);
   const profile = await getCurrentUser();
   assert.ok(profile && profile.username === "alex");
   const answer = { type: "Predict Output", text: "19" } as const;
   const alexSubmission = recordSubmission(db, profile.id, "CL001", answer);
   assert.ok(alexSubmission);
-  assert.ok(recordSubmission(db, result.account.id, "CL001", answer));
+  const newSubmission = recordSubmission(db, result.account.id, "CL001", answer);
+  assert.ok(newSubmission);
   const credentials = { username: "  NEW_USER  ", password: registration.password };
   assert.deepEqual(await verifyLoginCredentials(credentials), {
     ok: true, account: { ...result.account, role: "user" },
@@ -282,6 +308,13 @@ test("verifies credentials with the stored role while personal history stays wit
   });
   assert.deepEqual(await getCurrentUser(), profile);
   assert.deepEqual((await getPersonalSubmissions()).map(({ id }) => id), [alexSubmission]);
+
+  await logout();
+  await startSession(result.account.id);
+  assert.deepEqual(await getCurrentUser(), { ...result.account, role: "admin", timeZone: "UTC" });
+  assert.deepEqual((await getPersonalSubmissions()).map(({ id }) => id), [newSubmission]);
+  await logout();
+  assert.deepEqual(await getPersonalSubmissions(), []);
 });
 
 test("returns the same error for an incorrect password, unknown username, and legacy account", async (t) => {

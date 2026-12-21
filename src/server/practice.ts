@@ -3,10 +3,11 @@ import { cache } from "react";
 import { withLocalDatabase } from "@/db/connection";
 import { devProfile } from "@/db/dev-profile";
 import {
-  findProblem, findPublicUserProfile, findSubmission, findUser, listProblems,
+  findProblem, findPublicUserProfile, findSubmission, listProblems,
   listPublicSubmissions, listUserSubmissions, readPracticeStats,
 } from "@/db/practice";
 import type { CurrentUser, PublicUserProfile } from "@/lib/practice";
+import { getSessionUser } from "./sessions";
 import { derivePracticeStats } from "./practice-stats";
 import { mockSubmissionIds, usesLocalDatabase } from "./practice-mode";
 import {
@@ -18,7 +19,7 @@ export { usesLocalDatabase, withLocalDatabase };
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!usesLocalDatabase()) return devProfile;
-  return withLocalDatabase((db) => findUser(db, devProfile.username));
+  return getSessionUser();
 });
 
 export async function getProblems() {
