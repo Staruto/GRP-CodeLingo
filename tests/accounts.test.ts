@@ -3,6 +3,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import nextHeaders from "next/headers";
+import { NextResponse } from "next/server";
+import { createSession, deleteUserSessions, findSessionUser } from "../src/db/sessions";
+import { getSessionUser, logout, startSession } from "../src/server/sessions";
 import { verify } from "argon2";
 import { openDatabase } from "../src/db/connection";
 import { migrate } from "../src/db/migrate";
@@ -38,6 +42,67 @@ function accountDatabase(t: TestContext) {
   seed(db);
   return db;
 }
+
+function sessionCookies(t: TestContext) {
+  const jar = new NextResponse().cookies;
+  t.mock.method(nextHeaders, "cookies", async () => jar);
+  return jar;
+}
+
+test("sessions store only hashes, expire at the deadline and revoke per user", (t) => {
+  const db = accountDatabase(t);
+  const alex = findUser(db, "alex")!;
+  db.exec("INSERT INTO users (username, display_name, time_zone, created_at) VALUES ('sam', 'Sam', 'UTC', 0)");
+  const sam = findUser(db, "sam")!;
+  const first = createSession(db, alex.id, 100);
+  const second = createSession(db, alex.id, 200);
+  const other = createSession(db, sam.id, 300);
+  assert.notEqual(first.token, second.token);
+  assert.equal(Buffer.from(first.token, "base64url").length, 32);
+  assert.equal(first.expiresAt, 100 + 7 * 86_400_000);
+  const rows = db.prepare("SELECT * FROM sessions");
+  assert.equal(rows.all().length, 3);
+  assert.ok(!JSON.stringify(rows.all()).includes(first.token));
+  assert.deepEqual(findSessionUser(db, first.token, first.expiresAt - 1), alex);
+  assert.equal(findSessionUser(db, "unknown"), null);
+  assert.equal(findSessionUser(db, first.token, first.expiresAt), null);
+  assert.equal(rows.all().length, 2);
+  deleteUserSessions(db, alex.id);
+  assert.equal(findSessionUser(db, second.token, first.expiresAt), null);
+  assert.deepEqual(findSessionUser(db, other.token, first.expiresAt), sam);
+  db.prepare("DELETE FROM users WHERE id = ?").run(sam.id);
+  assert.equal(rows.all().length, 0);
+});
+
+test("SQLite sessions set a fixed cookie and logout clears it and revokes the token", async (t) => {
+  const db = accountDatabase(t);
+  const jar = sessionCookies(t);
+  const alex = findUser(db, "alex")!;
+  assert.equal(await getSessionUser(), null);
+  await startSession(alex.id);
+  const cookie = jar.get("codelingo_session");
+  assert.ok(cookie);
+  assert.equal(cookie.httpOnly, true);
+  assert.equal(cookie.sameSite, "lax");
+  assert.equal(cookie.path, "/");
+  assert.equal(cookie.secure, false);
+  assert.equal(Number(cookie.expires), db.prepare("SELECT expires_at FROM sessions").get()?.expires_at);
+  assert.deepEqual(await getSessionUser(), alex);
+  await logout();
+  assert.equal(jar.get(cookie.name)?.value, "");
+  assert.equal(findSessionUser(db, cookie.value), null);
+  await logout();
+  assert.equal(await getSessionUser(), null);
+});
+
+test("mock mode skips session storage and request cookies", async (t) => {
+  const db = accountDatabase(t);
+  delete process.env.CODELINGO_DATA_SOURCE;
+  await startSession(findUser(db, "alex")!.id);
+  assert.equal(await getSessionUser(), null);
+  await logout();
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sessions").get()?.count, 0);
+});
 
 test("the mock catalogue links file-backed exercises once and marks unfinished previews", () => {
   const catalogue = getMockProblems();
@@ -120,6 +185,7 @@ test("account migration preserves legacy users, roles and practice history", (t)
   migrate(db);
 
   assert.deepEqual(users.all(), legacyUsers);
+  assert.deepEqual(db.prepare("SELECT * FROM sessions").all(), []);
   assert.deepEqual(submissions.all(), legacySubmissions);
   const credentials = db.prepare("SELECT email, password_hash FROM users").all();
   assert.ok(credentials.every(({ email, password_hash }) => email === null && password_hash === null));
