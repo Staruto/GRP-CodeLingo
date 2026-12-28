@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import nextHeaders from "next/headers";
 import { NextResponse } from "next/server";
 import { createSession, deleteUserSessions, findSessionUser } from "../src/db/sessions";
+import { login } from "../src/server/login";
 import { getSessionUser, logout, startSession } from "../src/server/sessions";
 import { verify } from "argon2";
 import { openDatabase } from "../src/db/connection";
@@ -220,6 +221,53 @@ const registration = {
   email: "  Student@Example.COM  ",
   password: "  test password with spaces  ",
 };
+
+function loginForm() {
+  const form = new FormData();
+  form.set("username", registration.username);
+  form.set("password", registration.password);
+  return form;
+}
+
+test("registration leaves the visitor signed out until login sets the session and redirects", async (t) => {
+  const db = accountDatabase(t);
+  const jar = sessionCookies(t);
+  assert.ok((await registerAccount(registration)).ok);
+  assert.equal(jar.get("codelingo_session"), undefined);
+
+  for (const [returnTo, expected] of [
+    ["", "/"],
+    ["/problems/CL001?from=list#example", "/problems/CL001?from=list#example"],
+    ["https://example.com", "/"],
+    ["//example.com", "/"],
+    ["/\\example.com", "/"],
+    ["/\t/example.com", "/"],
+    ["/a/..//example.com", "/"],
+    ["/%2fexample.com", "/"],
+  ]) {
+    const form = loginForm();
+    if (returnTo) form.set("returnTo", returnTo);
+    assert.deepEqual(await login(form), { ok: true, destination: expected });
+    assert.ok(jar.get("codelingo_session")?.httpOnly);
+    assert.deepEqual(await getCurrentUser(), findUser(db, "new_user"));
+    await logout();
+  }
+});
+
+test("wrong password and unknown username have identical errors and never start sessions", async (t) => {
+  const db = accountDatabase(t);
+  const jar = sessionCookies(t);
+  assert.ok((await registerAccount(registration)).ok);
+  const wrong = loginForm();
+  wrong.set("password", "incorrect password");
+  const missing = loginForm();
+  missing.set("username", "missing");
+  for (const form of [wrong, missing]) {
+    assert.deepEqual(await login(form), { ok: false, error: "invalid-credentials" });
+    assert.equal(jar.get("codelingo_session"), undefined);
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sessions").get()?.count, 0);
+});
 
 test("registers a user with a normalized email and a salted Argon2id hash", async (t) => {
   const db = accountDatabase(t);

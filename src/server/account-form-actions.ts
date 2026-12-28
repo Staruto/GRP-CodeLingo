@@ -1,7 +1,8 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { login } from "@/server/login";
 import { registerAccount } from "@/server/register-account";
-import { verifyLoginCredentials } from "@/server/verify-login-credentials";
 
 export type AccountFormState =
   | { status: "idle" }
@@ -25,7 +26,7 @@ export async function submitRegistration(
   if (result.ok) {
     return {
       status: "success",
-      message: `Account created for @${result.account.username}. Email ownership checks and persistent login are not available yet.`,
+      message: `Account created for @${result.account.username}.`,
     };
   }
 
@@ -48,22 +49,13 @@ export async function submitLogin(
   _previous: AccountFormState,
   form: FormData,
 ): Promise<AccountFormState> {
-  const result = await verifyLoginCredentials({
-    username: form.get("username"),
-    password: form.get("password"),
-  });
-
-  if (result.ok) {
-    return {
-      status: "success",
-      message: "Credentials verified. Persistent login is not available yet, so no session was started.",
-    };
-  }
+  const result = await login(form);
+  if (result.ok) redirect(result.destination);
   if (result.error === "unsupported") {
-    return { status: "error", message: "Credential verification is available in local SQLite mode." };
+    return { status: "error", message: "Login is available in local SQLite mode." };
   }
   if (result.error === "unavailable") {
-    return { status: "error", message: "Credential verification is temporarily unavailable. Try again later." };
+    return { status: "error", message: "Login is temporarily unavailable. Try again later." };
   }
   return { status: "error", message: "The username or password is incorrect." };
 }
